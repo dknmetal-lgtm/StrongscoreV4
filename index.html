@@ -860,7 +860,7 @@ body.locked>*:not(#lockScreen){display:none!important}
 
 <div style="display:flex;gap:0.6rem;margin-bottom:1.5rem;flex-wrap:wrap">
 
-<button class="btn btn-w" onclick="exportarExcel()" style="padding:0.7rem 1.2rem;font-size:0.85rem"><i class="fas fa-file-excel"></i> Excel</button>
+<button class="btn btn-w" onclick="exportarExcel()" style="padding:0.7rem 1.2rem;font-size:0.85rem"><i class="fas fa-file-excel"></i> Excel Completo</button>
 
 <button class="btn btn-ok" onclick="exportarImagen()" style="padding:0.7rem 1.2rem;font-size:0.85rem"><i class="fas fa-image"></i> Imagen</button>
 
@@ -3015,39 +3015,109 @@ async function exportarPDFCategoria(catId){
 
 }
 
+
 function exportarExcel(){
 
   try{
 
-    toast('📊 Generando Excel...','warn');
+    toast('📊 Generando Excel Completo...','warn');
 
     const wb=XLSX.utils.book_new();
 
-    const rank=getRanking('all','all');
+    
 
-    const d1=[['Pos','Atleta','País','Peso','Categoría','Puntos','1° puestos']];
+    const rank = getRanking('all','all');
 
-    rank.forEach((r,i)=>d1.push([i+1,r.a.n,r.a.p||'-',r.a.w,getCatName(r.a.catId),fmtPt(r.totalPt),r.primeros]));
+    const dRank = [['Pos', 'Atleta', 'País', 'Peso', 'Categoría', 'Puntos Totales', '1° Puestos']];
 
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d1),'Ranking');
+    rank.forEach((r,i) => dRank.push([i+1, r.a.n, r.a.p||'-', r.a.w, getCatName(r.a.catId), fmtPt(r.totalPt), r.primeros]));
 
-    const d2=[['Nombre','País','Sexo','Peso','Categoría']];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dRank), 'Ranking General');
 
-    T.atl.forEach(a=>d2.push([a.n,a.p||'-',a.s,a.w,getCatName(a.catId)]));
 
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d2),'Atletas');
+    const dAtletas = [['Nombre', 'País', 'Sexo', 'Peso', 'Categoría']];
 
-    const d3=[['Nombre','Tipo','Categorías','Unidad','Orden']];
+    T.atl.forEach(a => dAtletas.push([a.n, a.p||'-', a.s, a.w, getCatName(a.catId)]));
 
-    T.prb.forEach(p=>d3.push([p.n,p.t,(p.cats||[]).map(c=>getCatName(c)).join(', '),p.u,p.o==='higher'?'Mayor':'Menor']));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dAtletas), 'Atletas');
 
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d3),'Pruebas');
 
-    XLSX.writeFile(wb,'strongscore_'+(T.nom||'torneo').replace(/\s+/g,'_')+'_'+Date.now()+'.xlsx');
+    const dPruebas = [['Nombre Prueba', 'Tipo', 'Categorías', 'Unidad', 'Orden', 'Implemento']];
 
-    toast('✅ Excel descargado');
+    T.prb.forEach(p => dPruebas.push([p.n, p.t, (p.cats||[]).map(c=>getCatName(c)).join(', '), p.u, p.o==='higher'?'Mayor es mejor':'Menor es mejor', p.imp||'-']));
 
-  }catch(e){console.error(e);toast('❌ Error: '+e.message,'err');}
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dPruebas), 'Pruebas');
+
+
+    const headerRes = ['Atleta', 'Categoría'];
+
+    T.prb.forEach(p => headerRes.push(p.n));
+
+    const dRes = [headerRes];
+
+    T.atl.forEach(a => {
+
+      const row = [a.n, getCatName(a.catId)];
+
+      T.prb.forEach(p => {
+
+        const r = T.res[p.id] && T.res[p.id][a.id];
+
+        if (r && !r.nul) {
+
+          if (p.t === 'escalera') row.push(r.escalonesCompletados + ' esc. / ' + (r.repsFinal||0) + ' reps');
+
+          else if (p.t === 'tramos') row.push(r.tramosCompletados + ' tramos / ' + (r.tiempo||0) + ' seg');
+
+          else if (p.t === 'tiros') row.push(r.mejorTiro + ' kg');
+
+          else row.push(r.v + ' ' + p.u);
+
+        } else {
+
+          row.push('NULO');
+
+        }
+
+      });
+
+      dRes.push(row);
+
+    });
+
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dRes), 'Resultados por Prueba');
+
+
+    const headerPts = ['Atleta', 'Categoría'];
+
+    T.prb.forEach(p => headerPts.push(p.n + ' (Pts)'));
+
+    const dPts = [headerPts];
+
+    T.atl.forEach(a => {
+
+      const row = [a.n, getCatName(a.catId)];
+
+      T.prb.forEach(p => {
+
+        const r = T.res[p.id] && T.res[p.id][a.id];
+
+        row.push(r && !r.nul && r.pt ? fmtPt(r.pt) : '-');
+
+      });
+
+      dPts.push(row);
+
+    });
+
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dPts), 'Puntos por Prueba');
+
+
+    XLSX.writeFile(wb, 'StrongScore_Completo_'+(T.nom||'torneo').replace(/\s+/g,'_')+'.xlsx');
+
+    toast('✅ Excel Completo descargado');
+
+  }catch(e){console.error(e);toast('❌ Error al generar Excel','err');}
 
 }
 
@@ -3112,8 +3182,6 @@ function renderAll(){
 
 }
 
-
-// ===== PARTE 2: TORNEOS, INVITACIONES, BASE GLOBAL =====
 
 let T_PROX = JSON.parse(localStorage.getItem('ssv4_prox') || '[]');
 
@@ -3349,6 +3417,7 @@ function generarInvitacionCanvas(tipo, data) {
 
   ctx.strokeStyle = tipo === 'torneo' ? '#0066cc' : '#ffd700'; ctx.lineWidth = 20; ctx.strokeRect(10, 10, W-20, H-20);
 
+
   function drawText(text, y, size, color, weight='normal', maxWidth=900) {
 
     ctx.font = `${weight} ${size}px Arial, sans-serif`; ctx.fillStyle = color; ctx.textAlign = 'center';
@@ -3373,17 +3442,69 @@ function generarInvitacionCanvas(tipo, data) {
 
   }
 
-  const img = new Image();
 
-  const drawContent = () => {
+  let logoImg = new Image();
+
+  let flagImg = new Image();
+
+  let loaded = 0;
+
+  let toLoad = 0;
+
+
+  if (data.logo) toLoad++;
+
+  if (data.pais && data.pais.length === 2) toLoad++;
+
+
+  const startDraw = () => {
+
+    loaded++;
+
+    if (loaded >= toLoad) drawContent();
+
+  };
+
+
+  if (data.logo) {
+
+    logoImg.onload = startDraw;
+
+    logoImg.onerror = startDraw;
+
+    logoImg.src = data.logo;
+
+  }
+
+  if (data.pais && data.pais.length === 2) {
+
+    flagImg.crossOrigin = 'anonymous';
+
+    flagImg.onload = startDraw;
+
+    flagImg.onerror = startDraw;
+
+    flagImg.src = `https://flagcdn.com/w80/${data.pais.toLowerCase()}.png`;
+
+  }
+
+
+  if (toLoad === 0) drawContent();
+
+
+  function drawContent() {
 
     let y = 0;
 
-    if (data.logo) {
+    
 
-      const logoH = 180; const logoW = (img.width / img.height) * logoH;
+    // LOGO
 
-      ctx.drawImage(img, (W - logoW)/2, 80, logoW, logoH); y = 320;
+    if (data.logo && logoImg.complete && logoImg.naturalWidth > 0) {
+
+      const logoH = 180; const logoW = (logoImg.width / logoImg.height) * logoH;
+
+      ctx.drawImage(logoImg, (W - logoW)/2, 80, logoW, logoH); y = 320;
 
     } else {
 
@@ -3393,11 +3514,14 @@ function generarInvitacionCanvas(tipo, data) {
 
     }
 
+
     if (tipo === 'torneo') {
 
       y = drawText('ESTÁS INVITADO', y, 28, '#ffd700', 'bold'); y += 30;
 
       y = drawText(data.nombre.toUpperCase(), y, 60, '#ffffff', 'bold'); y += 50;
+
+      
 
       const fechaTxt = data.fecha.split('-').reverse().join(' / ');
 
@@ -3407,9 +3531,22 @@ function generarInvitacionCanvas(tipo, data) {
 
       ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 32px Arial'; ctx.textAlign = 'center'; ctx.fillText(fechaTxt, W/2, y + 2); y += 100;
 
+      
+
       y = drawText('📍 ' + (data.lugar || 'Sede a confirmar'), y, 32, '#a0a0b0', 'bold'); y += 20;
 
-      y = drawText(data.categorias, y, 28, '#0088ff', 'bold');
+      
+
+      // DRAW CATEGORIES SEPARATED
+
+      data.categorias.forEach(cat => {
+
+        y = drawText(cat.text, y, 26, cat.color, 'bold', 950);
+
+        y += 10;
+
+      });
+
 
     } else {
 
@@ -3417,7 +3554,28 @@ function generarInvitacionCanvas(tipo, data) {
 
       y = drawText(data.atleta.toUpperCase(), y, 68, '#ffffff', 'bold'); y += 20;
 
-      y = drawText(data.pais, y, 36, '#ffd700', 'bold'); y += 60;
+      
+
+      // DRAW FLAG
+
+      if (data.pais && flagImg.complete && flagImg.naturalWidth > 0) {
+
+        const flagW = 60;
+
+        const flagH = flagW * (flagImg.height / flagImg.width);
+
+        ctx.drawImage(flagImg, W/2 - flagW/2, y - flagH - 5, flagW, flagH);
+
+        y += 15;
+
+      } else {
+
+        y = drawText(data.pais || 'Atleta', y, 36, '#ffd700', 'bold');
+
+      }
+
+
+      y += 60;
 
       y = drawText('Es un honor para nosotros extenderle esta invitación formal para participar en el evento:', y, 30, '#cccccc', 'normal', 800); y += 40;
 
@@ -3428,6 +3586,9 @@ function generarInvitacionCanvas(tipo, data) {
       y = drawText('📍 ' + data.lugar, y, 32, '#0088ff', 'bold');
 
     }
+
+
+    // FOOTER
 
     ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(200, H-220); ctx.lineTo(W-200, H-220); ctx.stroke();
 
@@ -3449,21 +3610,46 @@ function generarInvitacionCanvas(tipo, data) {
 
     mostrarModalDescarga(canvas);
 
-  };
-
-  if (data.logo) { img.onload = drawContent; img.src = data.logo; } else { drawContent(); }
+  }
 
 }
+
 
 function abrirInvitacionTorneo(index) {
 
   const p = T_PROX[index];
 
-  let catNames = (p.cats || []).map(cid => getCatName(cid)).join(' • ') || 'Todas las categorías';
+  let catM = [];
 
-  generarInvitacionCanvas('torneo', { logo: p.logo, nombre: p.n, fecha: p.f, lugar: p.l, categorias: catNames, link: p.li });
+  let catF = [];
+
+  (p.cats || []).forEach(cid => {
+
+    const c = T.cat.find(x => x.id === cid);
+
+    if (c) {
+
+      if (c.s === 'M') catM.push(c.n);
+
+      else if (c.s === 'F') catF.push(c.n);
+
+    }
+
+  });
+
+  let catsArray = [];
+
+  if (catM.length > 0) catsArray.push({ text: 'MASCULINO: ' + catM.join(' • '), color: '#0088ff' });
+
+  if (catF.length > 0) catsArray.push({ text: 'FEMENINO: ' + catF.join(' • '), color: '#ff69b4' });
+
+  if (catsArray.length === 0) catsArray.push({ text: 'Todas las categorías', color: '#0088ff' });
+
+
+  generarInvitacionCanvas('torneo', { logo: p.logo, nombre: p.n, fecha: p.f, lugar: p.l, categorias: catsArray, link: p.li });
 
 }
+
 
 function abrirInvitacionAtleta(id) {
 
@@ -3474,6 +3660,7 @@ function abrirInvitacionAtleta(id) {
   generarInvitacionCanvas('atleta', { logo: ref.logo, atleta: a.n, pais: a.p, nombreTorneo: ref.n, fecha: ref.f, lugar: ref.l });
 
 }
+
 
 function mostrarModalDescarga(canvas) {
 
@@ -3517,8 +3704,6 @@ function mostrarModalDescarga(canvas) {
 
 }
 
-
-// ===== PARTE 3: BROADCAST TV =====
 
 function renderBroadcastCats() {
 
